@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cek Buzzer: deteksi akun buzzer dari kebiasaan posting</title>
+  <meta name="description" content="Analisis apakah sebuah akun media sosial menunjukkan pola buzzer, berdasarkan profil dan kebiasaan postingnya.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23257de0'/><path d='M10 17l4 4 8-9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round'/></svg>">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/" aria-label="Cek Buzzer, beranda">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14"/><path d="M10 17l4 4 8-9"/></svg>
+        </span>
+        <span>Cek Buzzer</span>
+      </a>
+      <nav class="header-nav">
+        <a href="#cara-kerja">Cara kerja</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <h1>Apakah akun ini buzzer?</h1>
+      <p class="lead">Masukkan username atau link profil. Sistem membaca profil dan kebiasaan postingnya, lalu menilai seberapa mirip polanya dengan akun buzzer.</p>
+    </section>
+
+    <section class="search-card" aria-label="Pencarian akun">
+      <div class="tabs" role="tablist">
+        <button class="tab active" role="tab" aria-selected="true" data-tab="search">Cari akun</button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="upload">Unggah data</button>
+      </div>
+
+      <form id="search-form" class="tab-panel" data-panel="search" autocomplete="off">
+        <fieldset class="platforms">
+          <legend class="sr-only">Platform</legend>
+          <div id="platform-chips" class="chips" role="radiogroup" aria-label="Platform"></div>
+        </fieldset>
+        <div class="search-row">
+          <label for="q" class="sr-only">Username atau link profil</label>
+          <div class="input-wrap">
+            <span class="at" aria-hidden="true">@</span>
+            <input id="q" name="q" type="text" placeholder="username atau tempel link profil" spellcheck="false" required>
+          </div>
+          <button id="go" class="btn primary" type="submit">
+            <span class="btn-label">Analisis</span>
+            <span class="spinner" aria-hidden="true"></span>
+          </button>
+        </div>
+        <div class="search-meta">
+          <label class="tz">Zona waktu
+            <select id="tz">
+              <option value="Asia/Jakarta">WIB (Jakarta)</option>
+              <option value="Asia/Makassar">WITA (Makassar)</option>
+              <option value="Asia/Jayapura">WIT (Jayapura)</option>
+              <option value="UTC">UTC</option>
+            </select>
+          </label>
+          <span id="platform-hint" class="hint"></span>
+        </div>
+        <div id="demo-row" class="demo-row" hidden>
+          <span>Coba akun contoh:</span>
+          <div id="demo-chips" class="chips small"></div>
+        </div>
+      </form>
+
+      <form id="upload-form" class="tab-panel" data-panel="upload" hidden>
+        <p class="muted">Untuk platform yang belum punya API key, atau data yang kamu kumpulkan sendiri. Unggah daftar posting (CSV/JSON); kolom wajib hanya <code>created_at</code>. <a href="#" id="csv-template">Unduh contoh CSV</a>.</p>
+        <div class="grid-form">
+          <label>Platform
+            <select name="platform">
+              <option value="instagram">Instagram</option><option value="tiktok">TikTok</option>
+              <option value="x">X / Twitter</option><option value="youtube">YouTube</option>
+              <option value="threads">Threads</option><option value="facebook">Facebook</option>
+              <option value="lainnya">Lainnya</option>
+            </select>
+          </label>
+          <label>Username <input name="username" type="text" placeholder="nama_akun" maxlength="64"></label>
+          <label>Follower <input name="followers" type="number" min="0" placeholder="opsional"></label>
+          <label>Following <input name="following" type="number" min="0" placeholder="opsional"></label>
+          <label>Akun dibuat <input name="created_at" type="date"></label>
+          <label>Foto profil
+            <select name="has_profile_photo"><option value="">Tidak tahu</option><option value="true">Ada</option><option value="false">Tidak ada</option></select>
+          </label>
+          <label class="span-2">Bio <input name="bio" type="text" placeholder="opsional" maxlength="500"></label>
+          <label class="span-2 file">File posting (CSV/JSON)
+            <input name="file" type="file" accept=".csv,.json,text/csv,application/json" required>
+          </label>
+        </div>
+        <button class="btn primary" type="submit"><span class="btn-label">Analisis file</span><span class="spinner" aria-hidden="true"></span></button>
+      </form>
+    </section>
+
+    <div id="model-banner" class="banner" hidden></div>
+    <div id="status" class="status" role="status" aria-live="polite"></div>
+    <div id="multi" class="multi" hidden></div>
+    <article id="result" class="result" hidden></article>
+
+    <section id="cara-kerja" class="how">
+      <h2>Cara kerja</h2>
+      <div class="how-grid">
+        <div><h3>1. Ambil data</h3><p>Profil dan hingga 200 posting terakhir diambil lewat API resmi platform. Bila tidak tersedia, lewat jasa pengambil data sebagai cadangan.</p></div>
+        <div><h3>2. Baca kebiasaan</h3><p>Umur akun, rasio follower, jam aktif, keteraturan jeda posting, teks yang diulang, dominasi hashtag, dan interaksi yang diterima.</p></div>
+        <div><h3>3. Nilai dengan model</h3><p>Model machine learning membandingkan pola itu dengan pola akun buzzer dan pengguna biasa, lalu menjelaskan sinyal yang paling menonjol.</p></div>
+      </div>
+      <p class="disclaimer"><strong>Hasil ini bukan vonis.</strong> Skor adalah perkiraan statistik dari pola perilaku. Aktivis, penggemar, atau relawan yang sangat aktif bisa terlihat mirip. Selalu periksa sendiri sebelum menyimpulkan, dan jangan gunakan hasil ini untuk merundung siapa pun.</p>
+    </section>
+  </main>
+
+  <footer class="site-footer"><div class="wrap">Cek Buzzer · alat bantu analisis, bukan vonis.</div></footer>
+  <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+  <script src="/static/app.js" type="module"></script>
+</body>
+</html>

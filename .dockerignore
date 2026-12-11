@@ -1,0 +1,8 @@
+.env
+data/
+data_baru/
+debug_raw/
+hasil.csv
+__pycache__/
+.pytest_cache/
+tests/
