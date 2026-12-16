@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
@@ -24,11 +25,13 @@ class SourceError(Exception):
       invalid         input tidak valid
     """
 
-    def __init__(self, message: str, kind: str = "upstream", detail: str | None = None):
+    def __init__(self, message: str, kind: str = "upstream", detail: str | None = None,
+                 status: int | None = None):
         super().__init__(message)
         self.message = message
         self.kind = kind
         self.detail = detail
+        self.status = status  # kode HTTP asal, jika ada
 
     def to_dict(self) -> dict:
         return {"message": self.message, "kind": self.kind, "detail": self.detail}
@@ -45,6 +48,7 @@ class Post:
     reposts: float | None = None
     views: float | None = None
     url: str | None = None
+    pinned: bool = False
 
 
 @dataclass
@@ -74,6 +78,7 @@ class Capabilities:
     created_at: bool = True
     likes: bool = True
     reposts: bool = True          # platform punya konsep repost & sumber menandainya
+    chronological: bool = True    # False jika sumber hanya memberi posting terpopuler, bukan terbaru
     profile_photo: bool = True
     hashtag_signal: bool = True   # di IG/TikTok/YouTube hashtag banyak itu wajar
     precise_time: bool = True     # False jika waktu posting hanya perkiraan ("2 minggu lalu")
@@ -123,9 +128,11 @@ def parse_time(value: Any) -> datetime | None:
         try:
             dt = datetime.fromisoformat(s)
         except ValueError:
-            for fmt in ("%a %b %d %H:%M:%S %z %Y", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+            raw = re.sub(r"^(joined|bergabung( pada)?)\s+", "", value.strip(), flags=re.I)
+            for fmt in ("%a %b %d %H:%M:%S %z %Y", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d", "%b %d, %Y", "%B %d, %Y",
+                        "%d %b %Y", "%d %B %Y"):
                 try:
-                    dt = datetime.strptime(value.strip(), fmt)
+                    dt = datetime.strptime(raw, fmt)
                     break
                 except ValueError:
                     continue
@@ -135,15 +142,30 @@ def parse_time(value: Any) -> datetime | None:
     return None
 
 
+_COUNT_TEXT = re.compile(r"^\s*(\d[\d,]*(?:\.\d+)?)\s*([KMB])?(?:\s+[A-Za-z][A-Za-z ]*)?\s*$", re.I)
+_SUFFIX = {"k": 1e3, "m": 1e6, "b": 1e9}
+
+
 def to_int(value: Any) -> int | None:
+    """Angka, string angka, {"count": n}, atau teks seperti "9,221 videos" / "2.75M subscribers"."""
     if value is None or isinstance(value, bool):
         return None
-    if isinstance(value, dict) and "count" in value:
-        return to_int(value["count"])
-    try:
-        return int(float(str(value).replace(",", "")))
-    except (TypeError, ValueError):
-        return None
+    if isinstance(value, dict):
+        return to_int(value["count"]) if "count" in value else None
+    if isinstance(value, (int, float)):
+        return int(value) if value == value and abs(value) != float("inf") else None
+    if isinstance(value, str):
+        m = _COUNT_TEXT.match(value)
+        if not m:
+            return None
+        try:
+            n = float(m.group(1).replace(",", ""))
+        except ValueError:
+            return None
+        if m.group(2):
+            n *= _SUFFIX[m.group(2).lower()]
+        return int(round(n))
+    return None
 
 
 def _error_message(payload: Any) -> str:
@@ -152,10 +174,27 @@ def _error_message(payload: Any) -> str:
         if isinstance(err, list) and err:
             err = err[0]
         if isinstance(err, dict):
-            return str(err.get("message") or err.get("detail") or err.get("title") or err)
+            return str(err.get("message") or err.get("detail") or err.get("title") or err)[:500]
         if err:
-            return str(err)
+            # Mis. {"error": "not_found", "message": "Profile is private"}: simpan keduanya.
+            extra = payload.get("message") or payload.get("detail")
+            if isinstance(extra, str) and extra and extra != err:
+                return f"{err}: {extra}"[:500]
+            return str(err)[:500]
     return str(payload)[:300]
+
+
+RETRY_STATUS = {500, 502, 503, 504}
+MAX_RETRIES = 2
+RETRY_BASE_DELAY = 0.8
+MAX_RETRY_AFTER = 5.0
+
+
+def _retry_after(resp: httpx.Response) -> float | None:
+    try:
+        return float(resp.headers.get("retry-after", ""))
+    except ValueError:
+        return None
 
 
 async def get_json(
@@ -166,13 +205,36 @@ async def get_json(
     headers: dict | None = None,
     service: str = "API",
 ) -> Any:
-    """GET + petakan status HTTP ke SourceError yang jelas."""
-    try:
-        resp = await client.get(url, params=params, headers=headers)
-    except httpx.TimeoutException as e:
-        raise SourceError(f"{service} tidak merespons (timeout).", "upstream", str(e)) from e
-    except httpx.HTTPError as e:
-        raise SourceError(f"Gagal menghubungi {service}.", "upstream", str(e)) from e
+    """GET + coba ulang singkat untuk gangguan sementara + petakan status HTTP ke SourceError."""
+    attempt = 0
+    while True:
+        delay = RETRY_BASE_DELAY * (2 ** attempt)
+        try:
+            resp = await client.get(url, params=params, headers=headers)
+        except httpx.TimeoutException as e:
+            if attempt < MAX_RETRIES:
+                attempt += 1
+                await asyncio.sleep(delay)
+                continue
+            raise SourceError(f"{service} tidak merespons (timeout).", "upstream", _safe(e)) from e
+        except httpx.HTTPError as e:
+            if attempt < MAX_RETRIES and isinstance(e, (httpx.ConnectError, httpx.RemoteProtocolError,
+                                                        httpx.ReadError)):
+                attempt += 1
+                await asyncio.sleep(delay)
+                continue
+            raise SourceError(f"Gagal menghubungi {service}.", "upstream", _safe(e)) from e
+        if attempt < MAX_RETRIES and resp.status_code in RETRY_STATUS:
+            attempt += 1
+            await asyncio.sleep(delay)
+            continue
+        if attempt < MAX_RETRIES and resp.status_code == 429:
+            wait = _retry_after(resp)
+            if wait is not None and 0 <= wait <= MAX_RETRY_AFTER:
+                attempt += 1
+                await asyncio.sleep(wait)
+                continue
+        break
 
     try:
         payload = resp.json()
@@ -186,14 +248,22 @@ async def get_json(
     if status in (401, 403):
         lower = msg.lower()
         if "quota" in lower or "rate" in lower:
-            raise SourceError(f"Kuota {service} habis.", "rate_limited", msg)
-        raise SourceError(f"API key {service} ditolak atau tidak punya izin.", "auth", msg)
+            raise SourceError(f"Kuota {service} habis.", "rate_limited", msg, status)
+        raise SourceError(f"API key {service} ditolak atau tidak punya izin.", "auth", msg, status)
     if status == 404:
-        raise SourceError("Akun tidak ditemukan.", "not_found", msg)
+        raise SourceError("Akun tidak ditemukan.", "not_found", msg, status)
     if status == 429:
-        raise SourceError(f"Terlalu banyak permintaan ke {service}. Coba lagi nanti.", "rate_limited", msg)
+        raise SourceError(f"Terlalu banyak permintaan ke {service}. Coba lagi nanti.", "rate_limited", msg, status)
     if status == 402:
-        raise SourceError(f"Saldo/kredit {service} habis.", "rate_limited", msg)
+        raise SourceError(f"Saldo/kredit {service} habis.", "rate_limited", msg, status)
     if status >= 500:
-        raise SourceError(f"Server {service} sedang bermasalah.", "upstream", msg)
-    raise SourceError(f"{service} menolak permintaan (HTTP {status}).", "upstream", msg)
+        raise SourceError(f"Server {service} sedang bermasalah.", "upstream", msg, status)
+    raise SourceError(f"{service} menolak permintaan (HTTP {status}).", "upstream", msg, status)
+
+
+_SECRET_PARAM = re.compile(r"(access_token|key|token|api_key)=[^&\s'\"]+", re.I)
+
+
+def _safe(e: Exception) -> str:
+    """Pesan kesalahan jaringan tanpa token yang mungkin ikut di URL."""
+    return _SECRET_PARAM.sub(r"\1=***", str(e))[:300]

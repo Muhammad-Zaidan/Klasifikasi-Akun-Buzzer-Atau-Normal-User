@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import Awaitable, Callable
 
@@ -11,6 +12,7 @@ from . import demo, meta_api, scrapecreators, x_api, youtube_api
 from .base import AccountData, SourceError
 
 Fetch = Callable[..., Awaitable[AccountData]]
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -72,7 +74,14 @@ async def fetch_account(platform: str, username: str, settings, client: httpx.As
             attempts.append({"source": src.label, "status": "skipped", "message": "API key belum diisi"})
             continue
         try:
-            data = await src.fetch(username, client, settings, max_posts)
+            try:
+                data = await src.fetch(username, client, settings, max_posts)
+            except SourceError:
+                raise
+            except Exception as e:  # bug parser / bentuk respons tak terduga: coba sumber berikutnya
+                log.exception("Sumber %s gagal secara tak terduga untuk %s", src.id, username)
+                raise SourceError(f"{src.label} mengembalikan data yang tidak bisa dibaca.", "upstream",
+                                  type(e).__name__) from e
             attempts.append({"source": src.label, "status": "ok", "message": f"{len(data.posts)} posting"})
             return data, attempts
         except SourceError as e:

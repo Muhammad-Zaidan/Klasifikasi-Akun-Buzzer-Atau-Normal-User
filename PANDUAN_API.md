@@ -33,6 +33,8 @@ cp .env.example .env      # lalu buka .env dan isi key-nya
 
 Satu analisis memakai sekitar 3–9 unit kuota (1 untuk channel, 1 per 50 video untuk daftar, 1 per 50 video untuk statistik).
 
+Key dikirim lewat header `X-goog-api-key`, bukan di URL, sehingga tidak ikut tercatat di log server. Jika key dibatasi per *HTTP referrer* atau per alamat IP di Google Cloud, sesuaikan batasannya dengan server tempat web dijalankan. Pembatasan per API (langkah 5) tetap disarankan.
+
 ## 2. X / Twitter API v2 (berbayar)
 
 1. Buka <https://developer.x.com/> dan daftar akun developer.
@@ -94,6 +96,26 @@ Threads API tidak memberikan tanggal pembuatan akun, jumlah following, maupun li
    ```
 
 Satu analisis memakai sekitar 2–5 kredit (1 profil + 1–4 halaman posting).
+
+Batasan data scraping per platform (dari dokumentasi ScrapeCreators):
+
+| Platform | Yang didapat | Dampak pada analisis |
+|---|---|---|
+| TikTok | Video terbaru (diurutkan `latest`), beberapa halaman | Lengkap, kecuali jumlah repost |
+| Instagram | Posting terbaru, beberapa halaman | Tanggal pembuatan akun tidak tersedia |
+| X | **Hanya ±100 tweet terpopuler**, bukan yang terbaru | Frekuensi posting, jarak antar-posting, burst, dan rasio retweet **tidak dinilai**; tingkat keyakinan diturunkan. Pakai X API resmi untuk hasil terbaik |
+| Threads | Hanya ±20–30 posting terakhir | Keyakinan lebih rendah karena sampel kecil |
+| YouTube | Video terbaru, beberapa halaman | Waktu unggah tepat jika tersedia; jika hanya "2 minggu lalu", analisis jam aktif dimatikan |
+
+Posting yang disematkan (*pinned*) tidak ikut dihitung karena biasanya jauh lebih lama dan merusak statistik jarak antar-posting.
+
+Arti pesan kesalahan yang mungkin muncul:
+
+- **Akun privat**: postingan tidak bisa dibaca dari sumber mana pun. Web langsung berhenti, tanpa membuang kredit ke sumber lain.
+- **Akun dibatasi usia / dibatasi / tidak tersedia** (Instagram): akun ada, tetapi tidak bisa dibaca tanpa login.
+- **Kredit habis**: isi ulang kredit di dasbor ScrapeCreators.
+- **SCRAPECREATORS_API_KEY ditolak**: periksa kembali key-nya.
+- Gangguan sementara di server (HTTP 5xx, timeout, koneksi putus) dicoba ulang otomatis hingga 2 kali sebelum dilaporkan.
 
 > ⚠️ Mengambil data dengan scraping bertentangan dengan ketentuan layanan sebagian platform (mis. Instagram, TikTok, X). Gunakan dengan pertimbangan sendiri, hanya untuk akun publik, dan perhatikan UU PDP.
 

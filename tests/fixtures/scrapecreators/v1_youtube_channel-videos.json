@@ -1,0 +1,28 @@
+{
+ "_source": "sampleResponse dari @scrapecreators/cli (MIT), diringkas",
+ "paginationField": "continuationToken",
+ "sample": {
+  "videos": [
+   {
+    "type": "video",
+    "id": "5EWaxmWgQMI",
+    "url": "https://www.youtube.com/watch?v=5EWaxmWgQMI",
+    "title": "Russell Wilson Hopes To Finish Career As A Steeler, Reflects On NFL Career With Pat McAfee",
+    "description": "Welcome to The Pat McAfee Show LIVE from Noon-3PM EST Mon-Fri. You can also find us live on ESPN, ESPN+, & TikTok!\n\nBecome a #McAfeeMafia member! https://www.youtube.com/channel/UCxcTeAKWJca6XyJ37_...",
+    "thumbnail": "https://i.ytimg.com/vi/5EWaxmWgQMI/hqdefault.jpg?sqp=-oaymwEnCNACELwBSFryq4qpAxkIARUAAIhCGAHYAQHiAQoIGBACGAY4AUAB&rs=AOn4CLBZIBEJGcYDrduIZJpaSmYHcIHJ6g",
+    "channel": {
+     "title": "",
+     "thumbnail": null
+    },
+    "viewCountText": "110,447 views",
+    "viewCountInt": 110447,
+    "publishedTimeText": "9 days ago",
+    "publishedTime": "2025-01-23T22:48:53.914Z",
+    "lengthText": "37:25",
+    "lengthSeconds": 2245,
+    "badges": []
+   }
+  ],
+  "continuationToken": "4qmFsgLlFhIYV...."
+ }
+}

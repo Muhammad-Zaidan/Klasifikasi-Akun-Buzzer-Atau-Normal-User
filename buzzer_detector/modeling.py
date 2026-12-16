@@ -11,22 +11,31 @@ Ada dua model dalam satu file bundle:
 
 from __future__ import annotations
 
+import logging
+import os
 import random
 from pathlib import Path
 
 import joblib
 import numpy as np
+import sklearn
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.inspection import permutation_importance
 from sklearn.metrics import average_precision_score, precision_recall_curve, roc_auc_score
-from sklearn.model_selection import GroupShuffleSplit, StratifiedShuffleSplit
+from sklearn.model_selection import (GroupShuffleSplit, StratifiedGroupKFold, StratifiedKFold,
+                                     StratifiedShuffleSplit)
 
 from .features import FEATURE_COLUMNS, build_features
+
+log = logging.getLogger(__name__)
 
 SOLO_FEATURES = [c for c in FEATURE_COLUMNS if not c.startswith("coord_")]
 
 # Nama kemampuan sumber (sources.base.Capabilities) -> fitur yang jadi tidak diketahui.
+# Naikkan jika cara melatih model "solo" berubah; model sintetis lama akan dilatih ulang otomatis.
+SCHEMA_VERSION = 3
+
 MISSING_GROUPS: dict[str, list[str]] = {
     "followers": ["log_followers", "follow_ratio", "engagement_per_follower"],
     "following": ["log_following", "follow_ratio"],
@@ -36,6 +45,8 @@ MISSING_GROUPS: dict[str, list[str]] = {
     "profile_photo": ["has_profile_photo"],
     "hashtag_signal": ["hashtags_per_post", "top_hashtag_share"],
     "precise_time": ["interval_cv", "median_interval_min", "burst_ratio", "hour_entropy", "night_ratio"],
+    # Sumber yang hanya memberi posting terpopuler: frekuensi & jarak antar-posting tidak bermakna.
+    "chronological": ["posts_per_day", "interval_cv", "median_interval_min", "burst_ratio"],
 }
 
 
@@ -71,30 +82,68 @@ def _best_f1_threshold(y, proba) -> float:
     return float(thr[np.argmax(f1)])
 
 
-def train_solo(feat: pd.DataFrame, seed: int = 42, verbose: bool = True) -> dict:
-    X, y = feat[SOLO_FEATURES], feat["label"].to_numpy()
-    tr, te = split_indices(feat, seed)
-    Xtr, ytr = augment_missing(X.iloc[tr].reset_index(drop=True), y[tr], seed)
-    model = _hgb(seed).fit(Xtr, ytr)
+# Pengaman ambang: alat ini dipakai untuk menilai orang, jadi salah tuduh dibatasi.
+MAX_FALSE_POSITIVE_RATE = 0.10   # maks. 10% pengguna asli melewati ambang "perlu ditinjau"
+THRESHOLD_RANGE = (0.15, 0.85)
 
-    # Evaluasi pada data uji lengkap dan data uji dengan fitur hilang.
-    Xte_missing, yte_missing = augment_missing(X.iloc[te].reset_index(drop=True), y[te], seed + 1, copies=1, p=0.5)
-    Xte_missing, yte_missing = Xte_missing.iloc[len(te):], yte_missing[len(te):]
-    p_full = model.predict_proba(X.iloc[te])[:, 1]
-    p_miss = model.predict_proba(Xte_missing)[:, 1]
+
+def choose_threshold(y, proba) -> float:
+    """Ambang F1 terbaik, dinaikkan bila terlalu banyak pengguna asli ikut tertandai, lalu dijepit ke
+    rentang wajar agar tidak ekstrem pada data kecil."""
+    y, proba = np.asarray(y), np.asarray(proba)
+    t = _best_f1_threshold(y, proba)
+    real = proba[y == 0]
+    if len(real):
+        t = max(t, float(np.quantile(real, 1 - MAX_FALSE_POSITIVE_RATE)))
+    return float(np.clip(t, *THRESHOLD_RANGE))
+
+
+def cv_folds(feat: pd.DataFrame, y: np.ndarray, seed: int, k: int = 5) -> list:
+    """Lipatan validasi silang; akun satu tim buzzer selalu berada di lipatan yang sama."""
+    if "group" in feat.columns:
+        groups = feat["group"].to_numpy()
+        n_groups_min = min(len(set(groups[y == c])) for c in (0, 1))
+        k = max(2, min(k, n_groups_min))
+        return list(StratifiedGroupKFold(n_splits=k, shuffle=True, random_state=seed).split(feat, y, groups))
+    k = max(2, min(k, int(np.bincount(y).min())))
+    return list(StratifiedKFold(n_splits=k, shuffle=True, random_state=seed).split(feat, y))
+
+
+def train_solo(feat: pd.DataFrame, seed: int = 42, verbose: bool = True) -> dict:
+    X, y = feat[SOLO_FEATURES].reset_index(drop=True), feat["label"].to_numpy()
+    folds = cv_folds(feat, y, seed)
+
+    # Prediksi out-of-fold: tiap akun dinilai model yang tidak pernah melihatnya, dilatih dengan cara
+    # yang sama persis seperti model final. Dipakai untuk metrik dan untuk memilih ambang.
+    oof = np.full(len(X), np.nan)
+    miss_y, miss_p = [], []
+    importance = None
+    for i, (tr, te) in enumerate(folds):
+        Xtr, ytr = augment_missing(X.iloc[tr].reset_index(drop=True), y[tr], seed + i)
+        model = _hgb(seed).fit(Xtr, ytr)
+        oof[te] = model.predict_proba(X.iloc[te])[:, 1]
+        Xm, ym = augment_missing(X.iloc[te].reset_index(drop=True), y[te], seed + 100 + i, copies=1, p=0.5)
+        miss_p.append(model.predict_proba(Xm.iloc[len(te):])[:, 1])
+        miss_y.append(ym[len(te):])
+        if i == 0:
+            imp = permutation_importance(model, X.iloc[te], y[te], scoring="average_precision", n_repeats=5,
+                                         random_state=seed, n_jobs=-1)
+            importance = pd.Series(imp.importances_mean, index=SOLO_FEATURES).clip(lower=0)
+    p_miss, y_miss = np.concatenate(miss_p), np.concatenate(miss_y)
     metrics = {
-        "roc_auc": float(roc_auc_score(y[te], p_full)), "pr_auc": float(average_precision_score(y[te], p_full)),
-        "roc_auc_missing": float(roc_auc_score(yte_missing, p_miss)),
-        "pr_auc_missing": float(average_precision_score(yte_missing, p_miss)),
-        "n_train_accounts": int(len(tr)), "n_test_accounts": int(len(te)),
+        "roc_auc": float(roc_auc_score(y, oof)), "pr_auc": float(average_precision_score(y, oof)),
+        "roc_auc_missing": float(roc_auc_score(y_miss, p_miss)),
+        "pr_auc_missing": float(average_precision_score(y_miss, p_miss)),
+        "n_accounts": int(len(X)), "cv_folds": len(folds),
     }
-    threshold = _best_f1_threshold(np.concatenate([y[te], yte_missing]), np.concatenate([p_full, p_miss]))
-    imp = permutation_importance(model, X.iloc[te], y[te], scoring="average_precision", n_repeats=5,
-                                 random_state=seed, n_jobs=-1)
-    importance = pd.Series(imp.importances_mean, index=SOLO_FEATURES).clip(lower=0)
+    threshold = choose_threshold(np.concatenate([y, y_miss]), np.concatenate([oof, p_miss]))
+    flagged_real = float(np.mean(oof[y == 0] >= threshold)) if (y == 0).any() else 0.0
+    recall = float(np.mean(oof[y == 1] >= threshold)) if (y == 1).any() else 0.0
+    metrics.update({"false_positive_rate": flagged_real, "recall": recall})
     if verbose:
-        print(f"[solo] ROC-AUC {metrics['roc_auc']:.3f} | PR-AUC {metrics['pr_auc']:.3f} | "
-              f"dengan fitur hilang: ROC-AUC {metrics['roc_auc_missing']:.3f} | ambang {threshold:.2f}")
+        print(f"[solo] {len(folds)}-fold CV: ROC-AUC {metrics['roc_auc']:.3f} | PR-AUC {metrics['pr_auc']:.3f} | "
+              f"dengan fitur hilang: ROC-AUC {metrics['roc_auc_missing']:.3f} | ambang {threshold:.2f} "
+              f"(menangkap {recall:.0%} buzzer, salah tandai {flagged_real:.0%} pengguna asli)")
 
     Xall, yall = augment_missing(X.reset_index(drop=True), y, seed)
     final = _hgb(seed).fit(Xall, yall)
@@ -110,6 +159,7 @@ def train_solo(feat: pd.DataFrame, seed: int = 42, verbose: bool = True) -> dict
         "direction": direction.to_dict(),
         # Sebaran nilai akun real, untuk menghitung seberapa "langka" nilai sebuah akun.
         "real_values": {c: np.sort(real[c].dropna().to_numpy()) for c in SOLO_FEATURES},
+        "schema": SCHEMA_VERSION,
     }
 
 
@@ -141,18 +191,43 @@ def bootstrap_model(path: str | Path, seed: int = 42, verbose: bool = True) -> d
         "real_median": real.median().to_dict(),
         "real_iqr": (real.quantile(0.75) - real.quantile(0.25)).replace(0, 1e-6).to_dict(),
         "solo": train_solo(feat, seed, verbose), "data_kind": "synthetic",
+        "sklearn_version": sklearn.__version__,
     }
-    joblib.dump(bundle, path)
+    save_bundle(bundle, path)
     if verbose:
         print(f"Model tersimpan -> {path}")
     return bundle
 
 
+def save_bundle(bundle: dict, path: str | Path) -> None:
+    """Tulis ke berkas sementara lalu ganti nama, agar berkas model tidak pernah setengah jadi."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + f".tmp{os.getpid()}")
+    joblib.dump(bundle, tmp)
+    os.replace(tmp, path)
+
+
 def load_bundle(path: str | Path, auto_train: bool = True) -> dict:
     path = Path(path)
     if path.exists():
-        bundle = joblib.load(path)
-        if "solo" in bundle:
+        try:
+            bundle = joblib.load(path)
+        except Exception as e:  # berkas rusak / beda versi pustaka
+            if not auto_train:
+                raise RuntimeError(f"{path} tidak bisa dibaca ({e}). Jalankan ulang train.py.") from e
+            log.warning("Model %s tidak bisa dibaca (%s); melatih ulang.", path, e)
+            return bootstrap_model(path)
+        if isinstance(bundle, dict) and "solo" in bundle:
+            outdated = (bundle["solo"].get("schema", 1) < SCHEMA_VERSION
+                        # Model pickle dari versi scikit-learn lain bisa termuat tapi berperilaku berbeda.
+                        or bundle.get("sklearn_version") != sklearn.__version__)
+            if outdated and bundle.get("data_kind") == "synthetic" and auto_train:
+                log.warning("Model sintetis %s dibuat dengan versi lain; melatih ulang.", path)
+                return bootstrap_model(path)
+            if outdated:
+                log.warning("Model %s dilatih dengan versi kode/scikit-learn lain; sebaiknya jalankan ulang "
+                            "train.py.", path)
             return bundle
         if not auto_train:
             raise RuntimeError(f"{path} dibuat versi lama (tanpa model 'solo'). Jalankan ulang train.py.")

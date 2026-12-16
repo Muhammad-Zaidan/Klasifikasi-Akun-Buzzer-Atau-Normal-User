@@ -18,7 +18,9 @@ SERVICE = "YouTube Data API"
 
 async def _yt(client, path, params, key):
     try:
-        return await get_json(client, f"{API}/{path}", params={**params, "key": key}, service=SERVICE)
+        # Kunci dikirim lewat header (bukan ?key=) agar tidak tercatat di log URL.
+        return await get_json(client, f"{API}/{path}", params=params, headers={"X-goog-api-key": key},
+                              service=SERVICE)
     except SourceError as e:
         d = (e.detail or "").lower()
         if "quota" in d:

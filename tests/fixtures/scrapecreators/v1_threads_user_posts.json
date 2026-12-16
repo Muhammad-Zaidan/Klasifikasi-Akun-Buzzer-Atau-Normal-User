@@ -1,0 +1,124 @@
+{
+ "_source": "sampleResponse dari @scrapecreators/cli (MIT), diringkas",
+ "paginationField": "cursor",
+ "sample": {
+  "success": true,
+  "posts": [
+   {
+    "id": "3536667222372268882_63496592589",
+    "pk": "3536667222372268882",
+    "user": {
+     "friendship_status": null,
+     "pk": "63496592589",
+     "profile_pic_url": "https://instagram.fagc3-1.fna.fbcdn.net/v/t51.2885-19/483433564_655589117415062_7541542786235693538_n.jpg?stp=dst-jpg_s150x150_tt6&_nc_ht=instagram.fagc3-1.fna.fbcdn.net&_nc_cat=1&_nc_oc=Q6cZ2QHcczHlv29K5xU0LBifeewOrJvAKx7W63Jfcjf_TENrX8HjPcD8l2s2qnW12RTYxF8&_nc_ohc=jnD03vDTtYoQ7kNvwELzAK_&_nc_gid=-7dksam693JUhZyL3E138g&edm=AA3DLpEBAAAA&ccb=7-5&oh=00_AfHbOosqbZWxE3XoJdHxywj7ag_Lv3O1ugoM-wCEDhN7Vw&oe=67FFAFC8&_nc_sid=d92198",
+     "username": "sportsillustrated",
+     "id": "63496592589",
+     "transparency_label": null,
+     "transparency_product": null,
+     "transparency_product_enabled": false,
+     "is_verified": true,
+     "text_post_app_is_private": false,
+     "has_onboarded_to_text_post_app": true
+    },
+    "text_post_app_info": {
+     "show_header_follow": false,
+     "is_markup": false,
+     "custom_feed_preview_info": null,
+     "link_preview_attachment": null,
+     "linked_inline_media": null,
+     "special_effects_enabled_str": "",
+     "text_fragments": {
+      "fragments": [
+       {
+        "fragment_type": "plaintext",
+        "link_fragment": null,
+        "mention_fragment": null,
+        "plaintext": "Simone Biles is SI's 2024 Sportsperson of the Year ⭐️ \n\n(Link in bio for the full story)\n\n📸: Shaniqwa Jarvis",
+        "tag_fragment": null,
+        "linkified_web_url": null
+       }
+      ]
+     },
+     "reshare_count": 68,
+     "direct_reply_count": 159,
+     "repost_count": 217,
+     "quote_count": 34,
+     "share_info": {
+      "quoted_attachment_author_attribution_allowed": true,
+      "quoted_attachment_post_unavailable": false,
+      "quoted_attachment_post": null,
+      "quoted_post": null,
+      "reposted_post": null
+     },
+     "reply_to_author": null,
+     "reply_control": "everyone",
+     "private_reply_partner": null,
+     "self_thread_count": 0,
+     "tag_header": null,
+     "root_post_author": null,
+     "pinned_post_info": {
+      "is_pinned_to_parent_post": false,
+      "is_pinned_to_profile": true
+     },
+     "related_trends_info": null,
+     "is_reply": false,
+     "is_post_unavailable": false,
+     "post_unavailable_reason": null,
+     "hush_info": null
+    },
+    "is_paid_partnership": null,
+    "audio": null,
+    "caption": {
+     "text": "Simone Biles is SI's 2024 Sportsperson of the Year ⭐️ \n\n(Link in bio for the full story)\n\n📸: Shaniqwa Jarvis",
+     "pk": "18298876294239445",
+     "has_translation": null
+    },
+    "caption_is_edited": false,
+    "transcription_data": null,
+    "carousel_media": null,
+    "code": "DEUxBnGRDtS",
+    "image_versions2": {
+     "candidates": [
+      {
+       "height": 1800,
+       "url": "https://scontent-ord5-2.cdninstagram.com/v/t51.29350-15/472489066_2077627656087388_7846806389795963931_n.heic?stp=dst-jpg_e35_tt6&efg=eyJ2ZW5jb2RlX3RhZyI6InRocmVhZHMuRkVFRC5pbWFnZV91cmxnZW4uMTQ0MHgxODAwLnNkci5mMjkzNTAuZGVmYXVsdF9pbWFnZSJ9&_nc_ht=scontent-ord5-2.cdninstagram.com&_nc_cat=104&_nc_oc=Q6cZ2QHcczHlv29K5xU0LBifeewOrJvAKx7W63Jfcjf_TENrX8HjPcD8l2s2qnW12RTYxF8&_nc_ohc=A0u782EyAUUQ7kNvwECMUd6&_nc_gid=-7dksam693JUhZyL3E138g&edm=AA3DLpEBAAAA&ccb=7-5&ig_cache_key=MzUzNjY2NzIyMjM3MjI2ODg4Mg%3D%3D.3-ccb7-5&oh=00_AfH8y4BdfKeEf01rX_Yhg3JNUYFuj49LU39YhNR9OlmUpg&oe=67FFAE26&_nc_sid=d92198",
+       "width": 1440
+      },
+      {
+       "height": 1350,
+       "url": "https://scontent-ord5-2.cdninstagram.com/v/t51.29350-15/472489066_2077627656087388_7846806389795963931_n.heic?stp=dst-jpg_e35_p1080x1080_tt6&efg=eyJ2ZW5jb2RlX3RhZyI6InRocmVhZHMuRkVFRC5pbWFnZV91cmxnZW4uMTQ0MHgxODAwLnNkci5mMjkzNTAuZGVmYXVsdF9pbWFnZSJ9&_nc_ht=scontent-ord5-2.cdninstagram.com&_nc_cat=104&_nc_oc=Q6cZ2QHcczHlv29K5xU0LBifeewOrJvAKx7W63Jfcjf_TENrX8HjPcD8l2s2qnW12RTYxF8&_nc_ohc=A0u782EyAUUQ7kNvwECMUd6&_nc_gid=-7dksam693JUhZyL3E138g&edm=AA3DLpEBAAAA&ccb=7-5&ig_cache_key=MzUzNjY2NzIyMjM3MjI2ODg4Mg%3D%3D.3-ccb7-5&oh=00_AfGDbphjy7bP551bsVPif5IVwTWLiE39ZuwS1FaP5oCaDQ&oe=67FFAE26&_nc_sid=d92198",
+       "width": 1080
+      },
+      {
+       "height": 900,
+       "url": "https://scontent-ord5-2.cdninstagram.com/v/t51.29350-15/472489066_2077627656087388_7846806389795963931_n.heic?stp=dst-jpg_e35_p720x720_tt6&efg=eyJ2ZW5jb2RlX3RhZyI6InRocmVhZHMuRkVFRC5pbWFnZV91cmxnZW4uMTQ0MHgxODAwLnNkci5mMjkzNTAuZGVmYXVsdF9pbWFnZSJ9&_nc_ht=scontent-ord5-2.cdninstagram.com&_nc_cat=104&_nc_oc=Q6cZ2QHcczHlv29K5xU0LBifeewOrJvAKx7W63Jfcjf_TENrX8HjPcD8l2s2qnW12RTYxF8&_nc_ohc=A0u782EyAUUQ7kNvwECMUd6&_nc_gid=-7dksam693JUhZyL3E138g&edm=AA3DLpEBAAAA&ccb=7-5&ig_cache_key=MzUzNjY2NzIyMjM3MjI2ODg4Mg%3D%3D.3-ccb7-5&oh=00_AfEaXVRSG22n69ChE6JbT112-ZqDXwAQkgwqe7NPxejspg&oe=67FFAE26&_nc_sid=d92198",
+       "width": 720
+      }
+     ]
+    },
+    "original_height": 1800,
+    "original_width": 1440,
+    "accessibility_caption": "No photo description available.",
+    "video_versions": null,
+    "has_audio": null,
+    "media_type": 1,
+    "caption_add_on": null,
+    "giphy_media_info": null,
+    "media_overlay_info": null,
+    "sharing_friction_info": {
+     "should_have_sharing_friction": false,
+     "sharing_friction_payload": null
+    },
+    "like_count": 6545,
+    "metaPlace": null,
+    "meta_place": null,
+    "gen_ai_detection_method": null,
+    "taken_at": 1735823609,
+    "organic_tracking_token": "eyJ2ZXJzaW9uIjo1LCJwYXlsb2FkIjp7ImlzX2FuYWx5dGljc190cmFja2VkIjp0cnVlLCJ1dWlkIjoiNjY3YTNlMzgxN2QwNGMwNmEzMDEzZmZiMzhjMTE1M2UzNTM2NjY3MjIyMzcyMjY4ODgyIn0sInNpZ25hdHVyZSI6IiJ9",
+    "logging_info_token": null,
+    "like_and_view_counts_disabled": false,
+    "url": "https://www.threads.com/@zuck/post/DNQtqzGRWA7"
+   }
+  ]
+ }
+}

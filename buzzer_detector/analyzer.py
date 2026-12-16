@@ -199,7 +199,7 @@ def _habits(data: AccountData, tz: str) -> dict:
     week = [[0] * 24 for _ in range(7)]
     for t in local:
         hours[t.hour] += 1
-        week[t.dayofweek][t.hour] += 1
+        week[t.weekday()][t.hour] += 1
 
     gaps = [(b - a).total_seconds() / 60 for a, b in zip(local, local[1:])]
     buckets = [("< 1 mnt", 1), ("1–5 mnt", 5), ("5–30 mnt", 30), ("30 mnt–2 jam", 120), ("2–6 jam", 360),
@@ -271,6 +271,9 @@ def _confidence(data: AccountData, feat: pd.Series, bundle: dict) -> dict:
     if not data.capabilities.precise_time:
         score -= 1
         reasons.append("Waktu posting hanya perkiraan.")
+    if not data.capabilities.chronological:
+        score -= 1
+        reasons.append("Sumber hanya memberi posting terpopuler, bukan yang terbaru.")
     if bundle.get("data_kind") == "synthetic":
         reasons.append("Model masih dilatih dengan data sintetis, belum data berlabel asli.")
         score = min(score, 2)

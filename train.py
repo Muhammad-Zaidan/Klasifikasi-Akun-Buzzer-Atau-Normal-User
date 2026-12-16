@@ -17,6 +17,7 @@ import json
 import joblib
 import numpy as np
 import pandas as pd
+import sklearn
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.inspection import permutation_importance
 from sklearn.linear_model import LogisticRegression
@@ -27,7 +28,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from buzzer_detector.features import FEATURE_COLUMNS, build_features
-from buzzer_detector.modeling import train_solo
+from buzzer_detector.modeling import save_bundle, train_solo
 
 
 def split(feat: pd.DataFrame, seed: int):
@@ -119,7 +120,8 @@ def main():
     print("\nMelatih model satu-akun (untuk web) ...")
     bundle["solo"] = train_solo(feat, args.seed)
     bundle["data_kind"] = args.data_kind
-    joblib.dump(bundle, args.model)
+    bundle["sklearn_version"] = sklearn.__version__
+    save_bundle(bundle, args.model)
     print(f"\nModel tersimpan -> {args.model}")
     print(json.dumps({"model": best_name, "threshold": round(threshold, 3)}))
 

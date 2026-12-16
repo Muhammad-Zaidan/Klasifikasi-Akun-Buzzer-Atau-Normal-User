@@ -25,11 +25,11 @@ def _aliases(names) -> set[str]:
 
 
 FOLLOWERS = _aliases(["followerCount", "followers_count", "followers", "subscriberCount", "subscribers",
-                      "edge_followed_by", "fans", "follower_count"])
+                      "edge_followed_by", "fans", "follower_count", "subscriberCountText"])
 FOLLOWING = _aliases(["followingCount", "follows_count", "friends_count", "following", "edge_follow",
                       "following_count"])
 CREATED = _aliases(["createTime", "created_at", "created", "joined", "join_date", "joinedDate",
-                    "publishedAt", "account_created"])
+                    "joinedDateText", "publishedAt", "account_created"])
 BIO = _aliases(["signature", "biography", "bio", "description", "raw_description"])
 AVATAR = _aliases(["avatarLarger", "avatarMedium", "avatarThumb", "profile_pic_url_hd", "profile_pic_url",
                    "profile_image_url_https", "profile_image_url", "profile_picture_url", "avatar", "thumbnail"])
@@ -37,24 +37,34 @@ USERNAME = _aliases(["uniqueId", "username", "screen_name", "handle", "customUrl
 NAME = _aliases(["nickname", "full_name", "fullName", "name", "title"])
 VERIFIED = _aliases(["verified", "is_verified", "isVerified", "is_blue_verified"])
 POST_COUNT = _aliases(["videoCount", "media_count", "statuses_count", "tweet_count", "post_count",
-                       "edge_owner_to_timeline_media", "videosCount"])
+                       "edge_owner_to_timeline_media", "videosCount", "videoCountText"])
 PRIVATE = _aliases(["isPrivate", "is_private", "privateAccount", "protected", "secret"])
-USER_ID = _aliases(["id", "user_id", "userId", "pk", "rest_id", "channelId", "channel_id"])
+# ID numerik "asli" (rest_id/pk) diutamakan di atas "id" (di X berupa ID GraphQL base64).
+USER_ID_PREFERRED = _aliases(["rest_id", "pk", "user_id", "userId", "channelId", "channel_id", "uid"])
+USER_ID = USER_ID_PREFERRED | _aliases(["id"])
 
-POST_TIME = _aliases(["createTime", "create_time", "taken_at", "taken_at_timestamp", "timestamp", "created_at",
-                      "publishedAt", "published_time", "publish_time", "publishDate", "upload_date", "published",
-                      "publishedTimeText", "date"])
+# Waktu tepat diutamakan; teks relatif ("9 days ago") hanya dipakai jika tidak ada yang lain.
+POST_TIME_EXACT = _aliases(["createTime", "create_time", "taken_at", "taken_at_timestamp", "timestamp",
+                            "created_at", "publishedAt", "publishedTime", "published_time", "publish_time",
+                            "publishDate", "upload_date", "published", "date"])
+POST_TIME_RELATIVE = _aliases(["publishedTimeText", "timeText", "relative_time", "time_ago"])
+POST_TIME = POST_TIME_EXACT | POST_TIME_RELATIVE
 POST_TEXT = _aliases(["desc", "full_text", "text", "caption", "title", "content", "description"])
 POST_ID = _aliases(["id", "aweme_id", "pk", "rest_id", "videoId", "video_id", "code", "post_id", "id_str"])
 LIKES = _aliases(["digg_count", "diggCount", "like_count", "likeCount", "favorite_count", "likes",
                   "edge_liked_by", "edge_media_preview_like"])
 COMMENTS = _aliases(["comment_count", "commentCount", "comments_count", "reply_count", "replyCount",
-                     "edge_media_to_comment", "comments"])
+                     "direct_reply_count", "edge_media_to_comment", "comments"])
 SHARES = _aliases(["share_count", "shareCount", "retweet_count", "repost_count", "reshare_count", "reposts"])
-VIEWS = _aliases(["play_count", "playCount", "view_count", "viewCount", "video_view_count", "views",
-                  "impression_count"])
+VIEWS = _aliases(["play_count", "playCount", "view_count", "viewCount", "viewCountInt", "video_view_count",
+                  "views", "impression_count", "viewCountText"])
 URL = _aliases(["share_url", "permalink", "url", "link"])
 REPOST_MARKERS = _aliases(["retweeted_status", "retweeted_status_result", "reposted_post", "repost_of"])
+PINNED_FLAGS = _aliases(["is_top", "is_pinned", "isPinned", "is_pinned_to_profile", "pinned"])
+PINNED_LISTS = _aliases(["timeline_pinned_user_ids", "clips_tab_pinned_user_ids"])
+# URL profil yang memuat handle, mis. "http://www.youtube.com/@ThePatMcAfeeShow".
+PROFILE_LINK = _aliases(["channel", "channelUrl", "channel_url", "vanityUrl", "vanityChannelUrl",
+                         "canonicalChannelUrl", "profile_url"])
 CURSOR = _aliases(["max_cursor", "next_max_id", "cursor", "next_cursor", "end_cursor", "continuationToken",
                    "nextPageToken", "pagination_token", "next_token"])
 HAS_MORE = _aliases(["has_more", "hasMore", "more_available", "has_next_page"])
@@ -106,17 +116,39 @@ def as_bool(v):
     return v if isinstance(v, bool) else None
 
 
-def as_url(v):
-    if isinstance(v, str) and v.startswith("http"):
-        return v
-    if isinstance(v, dict):  # mis. {"url_list": [...]} atau {"url": ...}
-        lst = v.get("url_list") or v.get("urls")
-        if isinstance(lst, list) and lst and isinstance(lst[0], str):
-            return lst[0]
-        if isinstance(v.get("url"), str):
-            return v["url"]
-    if isinstance(v, list) and v:
-        return as_url(v[-1] if isinstance(v[-1], (str, dict)) else None)
+_URL_KEYS = ("url_list", "urls", "url", "sources", "thumbnails", "image", "candidates", "src")
+
+
+def as_url(v, _depth: int = 0):
+    """URL gambar dari string, {"url": ...}, {"url_list": [...]}, atau struktur bertingkat seperti
+    {"image": {"sources": [{"url": ...}, ...]}}. Dari daftar, ambil yang terakhir (biasanya terbesar)."""
+    if _depth > 5:
+        return None
+    if isinstance(v, str):
+        return v if v.startswith("http") else None
+    if isinstance(v, dict):
+        for k in _URL_KEYS:
+            if k in v:
+                out = as_url(v[k], _depth + 1)
+                if out:
+                    return out
+        return None
+    if isinstance(v, list):
+        for item in reversed(v[:20]):
+            out = as_url(item, _depth + 1)
+            if out:
+                return out
+    return None
+
+
+_HANDLE_IN_URL = re.compile(r"^https?://(?:www\.|m\.)?[a-z.]+/@([A-Za-z0-9._\-]{1,64})/?$", re.I)
+
+
+def as_handle_from_url(v):
+    if isinstance(v, str):
+        m = _HANDLE_IN_URL.match(v.strip())
+        if m:
+            return m.group(1)
     return None
 
 
@@ -140,6 +172,27 @@ def as_time(v):
             days = int(m.group(1)) * _REL_UNITS[m.group(2).lower()]
             return (datetime.now(timezone.utc) - timedelta(days=days), False)
     return None
+
+
+def post_time(item: dict):
+    """(datetime, presisi) untuk satu posting; waktu tepat diutamakan di atas teks relatif."""
+    return (find_first(item, POST_TIME_EXACT, as_time, max_depth=3)
+            or find_first(item, POST_TIME_RELATIVE, as_time, max_depth=3))
+
+
+def _truthy_flag(v):
+    if isinstance(v, bool):
+        return True if v else None
+    if isinstance(v, (int, float)) and v == 1:
+        return True
+    return None
+
+
+def is_pinned(item: dict) -> bool:
+    if find_first(item, PINNED_FLAGS, _truthy_flag, max_depth=3):
+        return True
+    return bool(find_first(item, PINNED_LISTS, lambda v: True if isinstance(v, list) and v else None,
+                           max_depth=1))
 
 
 def find_post_list(obj: Any, max_depth: int = 10) -> list[dict]:

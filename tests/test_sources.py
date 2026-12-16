@@ -253,7 +253,7 @@ def test_scrapecreators_instagram_web_shape(router):
     assert not data.capabilities.created_at
 
 
-def test_scrapecreators_x_legacy_shape_and_pagination(router):
+def test_scrapecreators_x_legacy_shape_popular_only(router):
     profile = {"legacy": {"screen_name": "contoh", "name": "C", "created_at": "Wed Oct 10 20:19:24 +0000 2018",
                           "followers_count": 5, "friends_count": 700, "description": "",
                           "profile_image_url_https": "https://abs.twimg.com/sticky/default_profile_images/x.png"},
@@ -270,8 +270,26 @@ def test_scrapecreators_x_legacy_shape_and_pagination(router):
     data = run(scrapecreators.make_fetch("x")("contoh", router.client(), make_settings(scrapecreators_api_key="k"), 200))
     assert data.profile.has_profile_photo is False  # avatar default
     assert data.profile.created_at.year == 2018 and data.profile.following == 700
-    assert len(data.posts) == 20 and data.posts[0].is_repost
-    assert data.capabilities.reposts
+    # Scraping X hanya memberi tweet terpopuler dalam satu halaman: tidak berpindah halaman,
+    # dan fitur frekuensi/jarak antar-posting serta rasio retweet ditandai "tidak tersedia".
+    assert len(data.posts) == 10 and any(p.is_repost for p in data.posts)
+    assert sum(c.url.path.endswith("user-tweets") for c in router.calls) == 1
+    assert not data.capabilities.chronological and not data.capabilities.reposts
+    assert any("terpopuler" in n for n in data.notes)
+
+
+def test_scrapecreators_threads_pagination(router):
+    def posts(req):
+        cur = req.url.params.get("cursor")
+        base = 0 if not cur else 100
+        items = [{"pk": str(base + i), "taken_at": 1767600000 - (base + i) * 3600, "caption": {"text": f"post {i}"},
+                  "like_count": 1} for i in range(10)]
+        return httpx.Response(200, json={"success": True, "posts": items, **({"cursor": "NEXT"} if not cur else {})})
+    router.add("api.scrapecreators.com", "/v1/threads/profile", {"success": True, "username": "a", "follower_count": 3})
+    router.add("api.scrapecreators.com", "/v1/threads/user/posts", handler=posts)
+    data = run(scrapecreators.make_fetch("threads")("a", router.client(), make_settings(scrapecreators_api_key="k"), 200))
+    assert len(data.posts) == 20 and data.capabilities.chronological and data.capabilities.reposts
+    assert data.posts[0].created_at > data.posts[-1].created_at  # terbaru dulu
 
 
 def test_scrapecreators_relative_times_disable_timing(router):

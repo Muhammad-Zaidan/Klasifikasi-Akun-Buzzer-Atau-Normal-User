@@ -51,3 +51,11 @@ def bundle():
     from buzzer_detector.modeling import load_bundle
 
     return load_bundle(ROOT / "model.joblib")
+
+
+@pytest.fixture(autouse=True)
+def no_retry_delay(monkeypatch):
+    """Coba-ulang tetap diuji, tetapi tanpa menunggu."""
+    from buzzer_detector.sources import base
+
+    monkeypatch.setattr(base, "RETRY_BASE_DELAY", 0.0)

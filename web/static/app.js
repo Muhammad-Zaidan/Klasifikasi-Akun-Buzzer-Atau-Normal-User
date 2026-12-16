@@ -15,6 +15,7 @@ function el(tag, attrs = {}, ...children) {
     if (v === null || v === undefined || v === false) continue;
     if (k === "class") node.className = v;
     else if (k === "text") node.textContent = v;
+    else if (k === "style") node.style.cssText = v; // lewat CSSOM: diizinkan oleh Content-Security-Policy
     else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
     else node.setAttribute(k, v === true ? "" : v);
   }
@@ -363,7 +364,7 @@ function setStatus(kind, title, text, attempts) {
 const ERROR_TITLES = {
   not_found: "Akun tidak ditemukan", private: "Akun privat", unsupported: "Akun tidak bisa dibaca sumber ini",
   not_configured: "Sumber data belum diatur", rate_limited: "Batas permintaan tercapai", auth: "API key bermasalah",
-  invalid: "Input belum benar", upstream: "Gagal mengambil data",
+  invalid: "Input belum benar", upstream: "Gagal mengambil data", internal: "Kesalahan di server",
 };
 
 // ---------------------------------------------------------------- platform chips
@@ -405,12 +406,20 @@ function renderChips() {
 }
 
 // ---------------------------------------------------------------- API calls
-async function api(url, opts) {
+const API_TIMEOUT_MS = 100000; // sedikit di atas batas analisis di server (90 detik)
+async function api(url, opts = {}) {
   let res;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), API_TIMEOUT_MS);
   try {
-    res = await fetch(url, opts);
-  } catch {
-    return { ok: false, data: { error: { kind: "upstream", message: "Tidak bisa menghubungi server. Periksa koneksi." } } };
+    res = await fetch(url, { ...opts, signal: ctrl.signal });
+  } catch (e) {
+    const message = e && e.name === "AbortError"
+      ? "Server terlalu lama merespons. Coba lagi sebentar lagi."
+      : "Tidak bisa menghubungi server. Periksa koneksi.";
+    return { ok: false, data: { error: { kind: "upstream", message } } };
+  } finally {
+    clearTimeout(timer);
   }
   let data = null;
   try { data = await res.json(); } catch { data = { error: { kind: "upstream", message: `Respons server tidak valid (HTTP ${res.status}).` } }; }

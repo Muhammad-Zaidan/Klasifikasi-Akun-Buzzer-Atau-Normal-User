@@ -50,6 +50,16 @@ python -m buzzer_detector.check --save-raw # simpan respons mentah ke debug_raw/
 
 Tiap platform memberi data yang berbeda (Instagram dan Threads tidak memberi tanggal pembuatan akun; YouTube tidak punya "following"; di Instagram/TikTok hashtag banyak itu wajar). Data yang tidak ada ditandai **tidak tersedia** dan diperlakukan sebagai *tidak diketahui* oleh model, bukan nol. Model satu-akun dilatih dengan sebagian fitur sengaja dihilangkan, jadi tetap berfungsi dalam kondisi ini.
 
+Dua batasan sumber scraping yang perlu diketahui: untuk **X** hanya tersedia ±100 tweet *terpopuler* (bukan terbaru), jadi frekuensi dan jarak antar-posting tidak dinilai; untuk **Threads** hanya ±20–30 posting terakhir. Keduanya diberi catatan di hasil dan tingkat keyakinannya diturunkan. Rinciannya ada di [PANDUAN_API.md](PANDUAN_API.md#5-scrapecreators-cadangan-berbayar-tiktok--semua-platform).
+
+### Keandalan
+
+- Gangguan sementara (HTTP 5xx, timeout, koneksi putus, 429 dengan jeda singkat) dicoba ulang otomatis.
+- Jika satu sumber gagal, termasuk karena bentuk respons berubah, web beralih ke sumber berikutnya. Akun privat atau akun yang pasti tidak ada langsung dilaporkan tanpa membuang kuota.
+- Satu analisis dibatasi 90 detik. Ambang "perlu ditinjau" dipilih lewat validasi silang 5-lipat dan dijaga agar paling banyak ±10% pengguna asli ikut tertandai. Hasil disimpan di cache (maks. 500 akun, `CACHE_TTL` detik), dan permintaan per IP dibatasi (`RATE_LIMIT_PER_MIN`).
+- Semua kesalahan dikembalikan sebagai JSON dengan pesan berbahasa Indonesia. Token tidak pernah ikut tercatat di log.
+- Header keamanan (CSP, `nosniff`, `X-Frame-Options`) aktif. Model sintetis lama dilatih ulang otomatis jika format modelnya berubah, dan berkas model ditulis secara atomik.
+
 ### Pengujian
 
 ```bash
@@ -57,7 +67,14 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-Tes mencakup setiap adaptor platform dengan contoh respons API (sukses, akun tidak ada, akun privat, token kedaluwarsa, kuota habis, timeout, bentuk respons scraping yang berbeda-beda), logika fallback antar sumber, penganalisis, dan endpoint web.
+Tes mencakup:
+
+- setiap adaptor platform dengan contoh respons API (sukses, akun tidak ada, akun privat, token kedaluwarsa, kuota habis, timeout);
+- **contoh respons resmi ScrapeCreators** untuk kelima platform (`tests/fixtures/scrapecreators/`);
+- uji acak dengan JSON yang dirusak, untuk memastikan parser tidak pernah crash;
+- coba-ulang, logika fallback antar sumber, batas waktu, cache, header keamanan, penganalisis, dan endpoint web.
+
+GitHub Actions menjalankan semua tes di Python 3.11–3.13 setiap kali ada push.
 
 ## Cara kerja model
 
@@ -169,5 +186,6 @@ buzzer_detector/check.py          cek koneksi API key
 generate_synthetic.py             generator data contoh
 train.py                          training dari data berlabel (+ --data-kind labeled)
 predict.py                        skor banyak akun sekaligus dari CSV
-tests/                            pytest
+tests/                            pytest (+ fixtures/ contoh respons resmi)
+.github/workflows/tests.yml       CI
 ```
