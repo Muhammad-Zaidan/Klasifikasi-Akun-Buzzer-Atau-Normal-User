@@ -11,8 +11,7 @@ from datetime import datetime, timezone
 import numpy as np
 import pandas as pd
 
-from .features import HASHTAG_RE, build_features, normalize_text
-from .modeling import MISSING_GROUPS, SOLO_FEATURES
+from .features import HASHTAG_RE, MISSING_GROUPS, SOLO_FEATURES, build_features, normalize_text
 from .sources.base import AccountData
 
 PROFILE_FEATURES = ["account_age_days", "log_followers", "log_following", "follow_ratio", "username_len",
@@ -160,6 +159,14 @@ def _tail(v: float, f: str, solo: dict, direction: float) -> float | None:
     return None
 
 
+def _format_value(f: str, fmt, v: float, data: AccountData) -> str:
+    if fmt is None and f == "follow_ratio":
+        pr = data.profile
+        return f"{pr.followers:,} : {pr.following:,}".replace(",", ".") if pr.followers is not None and \
+            pr.following is not None else _num(v, 2)
+    return fmt(v)
+
+
 def _indicators(feat: pd.Series, solo: dict, data: AccountData) -> list[dict]:
     out = []
     for f, (label, fmt, why) in INDICATORS.items():
@@ -177,12 +184,7 @@ def _indicators(feat: pd.Series, solo: dict, data: AccountData) -> list[dict]:
         if meaningful and tail is not None:
             status = "mencurigakan" if tail <= 0.03 else "waspada" if tail <= 0.10 else "normal"
         z_dir = round(-math.log10(max(tail, 1e-4)), 2) if tail is not None else 0.0
-        if fmt is None and f == "follow_ratio":
-            pr = data.profile
-            value = f"{pr.followers:,} : {pr.following:,}".replace(",", ".") if pr.followers is not None and \
-                pr.following is not None else _num(v, 2)
-        else:
-            value = fmt(v)
+        value = _format_value(f, fmt, v, data)
         out.append({"key": f, "label": label, "value": value, "status": status, "z": z_dir,
                     "rarity": None if tail is None else round(tail, 3),
                     "explanation": why if status != "normal" else "Masih dalam rentang pengguna biasa.",
@@ -308,10 +310,43 @@ def _coordination(data: AccountData) -> dict:
     return {**c, "strong": len(strong_hits) >= 1, "strong_count": len(strong_hits)}
 
 
+def _now_local(tz: str) -> pd.Timestamp:
+    return pd.Timestamp(datetime.now(timezone.utc)).tz_convert(tz).tz_localize(None)
+
+
+def _report(data: AccountData, tz: str) -> dict:
+    """Bagian laporan yang hanya berisi data, tanpa penilaian."""
+    p = data.profile
+    profile = data.profile_dict()
+    if p.created_at:
+        profile["created_at_local"] = pd.Timestamp(p.created_at).tz_convert(tz).strftime("%d %b %Y")
+    return {
+        "platform": p.platform,
+        "source": {"id": data.source_id, "label": data.source_label, "official": data.official},
+        "fetched_at": datetime.now(timezone.utc).isoformat(),
+        "timezone": tz,
+        "profile": profile,
+        "habits": _habits(data, tz),
+        "recent_posts": [{
+            "text": (post.text or "")[:400], "created_at": pd.Timestamp(post.created_at).tz_convert(tz).isoformat(),
+            "is_repost": post.is_repost, "likes": post.likes, "replies": post.replies, "reposts": post.reposts,
+            "views": post.views, "url": post.url,
+        } for post in sorted(data.posts, key=lambda x: x.created_at, reverse=True)[:12]],
+        "notes": data.notes,
+    }
+
+
+def describe(data: AccountData, tz: str = "Asia/Jakarta") -> dict:
+    """Laporan untuk web: data dan pola posting saja, tanpa skor, status, atau label buzzer."""
+    feat = compute_features(data, tz, _now_local(tz))
+    indicators = [{"key": f, "label": label, "value": None if pd.isna(feat[f]) else _format_value(f, fmt, feat[f], data)}
+                  for f, (label, fmt, _) in INDICATORS.items()]
+    return {**_report(data, tz), "indicators": indicators, "coordination": data.coordination}
+
+
 def analyze(data: AccountData, bundle: dict, tz: str = "Asia/Jakarta") -> dict:
     solo = bundle["solo"]
-    now_local = pd.Timestamp(datetime.now(timezone.utc)).tz_convert(tz).tz_localize(None)
-    feat = compute_features(data, tz, now_local)
+    feat = compute_features(data, tz, _now_local(tz))
     proba = float(solo["model"].predict_proba(pd.DataFrame([feat[solo["features"]]]))[0, 1])
     indicators = _indicators(feat, solo, data)
     coordination = _coordination(data)
@@ -327,29 +362,14 @@ def analyze(data: AccountData, bundle: dict, tz: str = "Asia/Jakarta") -> dict:
     confidence = _confidence(data, feat, bundle)
     flagged = sorted([i for i in indicators if i["status"] in ("mencurigakan", "waspada")],
                      key=lambda i: (i["status"] != "mencurigakan", -(i.get("z") or 0) * (i.get("importance") or 0.01)))
-    p = data.profile
-    profile = data.profile_dict()
-    if p.created_at:
-        profile["created_at_local"] = pd.Timestamp(p.created_at).tz_convert(tz).strftime("%d %b %Y")
     return {
-        "platform": p.platform,
-        "source": {"id": data.source_id, "label": data.source_label, "official": data.official},
-        "fetched_at": datetime.now(timezone.utc).isoformat(),
-        "timezone": tz,
-        "profile": profile,
+        **_report(data, tz),
         "score": {"probability": round(proba, 3), "threshold": round(solo["threshold"], 3),
                   **_verdict(proba, solo["threshold"], confidence["level"], coordination.get("strong", False))},
         "confidence": confidence,
         "reasons": [f"{i['label']}: {i['value']}. {i['explanation']}" for i in flagged[:4]],
         "indicators": indicators,
-        "habits": _habits(data, tz),
         "coordination": coordination,
-        "recent_posts": [{
-            "text": (post.text or "")[:400], "created_at": pd.Timestamp(post.created_at).tz_convert(tz).isoformat(),
-            "is_repost": post.is_repost, "likes": post.likes, "replies": post.replies, "reposts": post.reposts,
-            "views": post.views, "url": post.url,
-        } for post in sorted(data.posts, key=lambda x: x.created_at, reverse=True)[:12]],
-        "notes": data.notes,
         "model": {"data_kind": bundle.get("data_kind", "labeled"), "metrics": solo.get("metrics", {})},
     }
 

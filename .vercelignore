@@ -1,0 +1,14 @@
+.env
+.env.*
+.venv
+.git
+.claude
+data
+data_baru
+debug_raw
+*.joblib
+hasil.csv
+__pycache__
+.pytest_cache
+tests
+PANDUAN_LABEL.md

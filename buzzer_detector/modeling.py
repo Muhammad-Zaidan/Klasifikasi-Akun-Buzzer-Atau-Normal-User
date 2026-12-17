@@ -26,29 +26,12 @@ from sklearn.metrics import average_precision_score, precision_recall_curve, roc
 from sklearn.model_selection import (GroupShuffleSplit, StratifiedGroupKFold, StratifiedKFold,
                                      StratifiedShuffleSplit)
 
-from .features import FEATURE_COLUMNS, build_features
+from .features import FEATURE_COLUMNS, MISSING_GROUPS, SOLO_FEATURES, build_features
 
 log = logging.getLogger(__name__)
 
-SOLO_FEATURES = [c for c in FEATURE_COLUMNS if not c.startswith("coord_")]
-
-# Nama kemampuan sumber (sources.base.Capabilities) -> fitur yang jadi tidak diketahui.
 # Naikkan jika cara melatih model "solo" berubah; model sintetis lama akan dilatih ulang otomatis.
 SCHEMA_VERSION = 3
-
-MISSING_GROUPS: dict[str, list[str]] = {
-    "followers": ["log_followers", "follow_ratio", "engagement_per_follower"],
-    "following": ["log_following", "follow_ratio"],
-    "created_at": ["account_age_days"],
-    "likes": ["engagement_per_follower", "reply_received_ratio"],
-    "reposts": ["repost_ratio"],
-    "profile_photo": ["has_profile_photo"],
-    "hashtag_signal": ["hashtags_per_post", "top_hashtag_share"],
-    "precise_time": ["interval_cv", "median_interval_min", "burst_ratio", "hour_entropy", "night_ratio"],
-    # Sumber yang hanya memberi posting terpopuler: frekuensi & jarak antar-posting tidak bermakna.
-    "chronological": ["posts_per_day", "interval_cv", "median_interval_min", "burst_ratio"],
-}
-
 
 def split_indices(feat: pd.DataFrame, seed: int):
     y = feat["label"].to_numpy()

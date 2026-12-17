@@ -30,6 +30,8 @@ def test_parse_time(value, expected):
 def test_parse_time_invalid():
     assert parse_time("bukan tanggal") is None
     assert parse_time(None) is None
+    # YouTube API mengirim 1970-01-01 untuk @YouTube: artinya tidak diketahui, bukan umur 56 tahun.
+    assert parse_time("1970-01-01T00:00:00Z") is None and parse_time(0) is None
 
 
 # ------------------------------------------------------------------ X

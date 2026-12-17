@@ -1,19 +1,18 @@
 # Klasifikasi-Akun-Buzzer-Atau-Normal-User
 
-**Cek Buzzer**: machine learning + web untuk membedakan akun buzzer dari pengguna asli di Instagram, TikTok, X, YouTube, dan Threads.
+Web **Pola Posting** menampilkan data dan kebiasaan posting sebuah akun di Instagram, TikTok, X, YouTube, dan Threads, **tanpa skor atau vonis**. Modelnya (di bawah) masih eksperimen: dilatih dengan data sintetis dan salah menandai 7 dari 18 hasil uji akun resmi, jadi tidak dipakai di web.
 
 Model machine learning untuk membedakan **akun buzzer** (akun yang dipakai berkelompok untuk menggiring opini) dari **pengguna real**, berdasarkan profil akun, pola posting, dan tanda-tanda koordinasi antar akun.
 
 > ⚠️ **Alat bantu penyaringan, bukan vonis.** Model menghasilkan probabilitas dan alasan. Selalu tinjau manual sebelum menyebut sebuah akun buzzer: orang sungguhan yang sangat aktif soal politik bisa terlihat mirip.
 
-## Web "Cek Buzzer"
+## Web "Pola Posting"
 
 Masukkan username atau link profil **Instagram, TikTok, X, YouTube, atau Threads**. Web mengambil profil dan hingga 200 posting terakhir, lalu menampilkan:
 
-- **Skor buzzer** (1–99%), vonis, dan **tingkat keyakinan** beserta alasannya
-- **Sinyal paling menonjol** dan 19 indikator (umur akun, rasio follower, teks berulang, dominasi hashtag, jeda posting, jam aktif, interaksi, …), masing-masing dibandingkan dengan sebaran pengguna biasa
+- **19 angka ringkasan** (umur akun, rasio follower, teks berulang, dominasi hashtag, jeda posting, jam aktif, interaksi, …) tanpa penilaian
 - **Grafik kebiasaan**: jam aktif, jeda antar posting, peta hari × jam, aktivitas harian, hashtag terbanyak, teks yang diulang
-- **Teks identik di akun lain** (bukti koordinasi, lewat X API)
+- **Teks identik di akun lain** (lewat X API)
 - Mode **Semua platform** (satu username dicek di semua platform sekaligus), tab **Unggah data** (CSV/JSON), dan **akun demo** untuk mencoba tanpa API key
 
 ### Menjalankan
@@ -24,7 +23,7 @@ cp .env.example .env              # isi API key (lihat PANDUAN_API.md); boleh ko
 uvicorn web.app:app --port 8000   # buka http://localhost:8000
 ```
 
-Saat pertama dijalankan tanpa `model.joblib`, model dilatih otomatis dari data sintetis (±1 menit).
+Web tidak memakai model. Untuk pelatihan, `predict.py`, dan `buzzer_detector.check`, pasang `requirements-train.txt`; tanpa `model.joblib`, model dilatih otomatis dari data sintetis (±1 menit).
 
 Dengan Docker:
 
@@ -42,6 +41,7 @@ API resmi dicoba duluan; jika belum diisi atau tidak bisa membaca akun tersebut 
 Setelah key diisi, cek semuanya sekaligus:
 
 ```bash
+pip install -r requirements-train.txt
 python -m buzzer_detector.check            # [OK]/[GAGAL] per sumber
 python -m buzzer_detector.check --save-raw # simpan respons mentah ke debug_raw/ untuk diagnosis
 ```
@@ -93,7 +93,7 @@ Tiga model dibandingkan (Logistic Regression, Random Forest, Gradient Boosting),
 ## Mulai cepat (pakai data sintetis)
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-train.txt
 python generate_synthetic.py --out data
 python train.py --accounts data/accounts.csv --posts data/posts.csv --model model.joblib --data-kind synthetic
 python predict.py --model model.joblib --accounts data/accounts.csv --posts data/posts.csv --out hasil.csv

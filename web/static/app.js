@@ -1,4 +1,4 @@
-// Cek Buzzer: frontend (tanpa framework, tanpa build step).
+// Pola Posting: frontend (tanpa framework, tanpa build step).
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const nf = new Intl.NumberFormat("id-ID");
@@ -6,7 +6,7 @@ const cf = new Intl.NumberFormat("id-ID", { notation: "compact", maximumFraction
 const DAYS = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
 const SVGNS = "http://www.w3.org/2000/svg";
 
-const state = { platforms: [], selected: null, demo: [], model: null, multi: {}, lastResult: null };
+const state = { platforms: [], selected: null, demo: [], multi: {}, lastResult: null };
 
 // ---------------------------------------------------------------- helpers
 function el(tag, attrs = {}, ...children) {
@@ -163,12 +163,6 @@ function hbars(items, nameKey, valueKey, prefix = "") {
 }
 
 // ---------------------------------------------------------------- render: result
-const STATUS = {
-  normal: ["✓", "Normal"], waspada: ["!", "Waspada"], mencurigakan: ["!!", "Mencurigakan"], na: ["–", "Tidak tersedia"],
-};
-const VERDICT_ICON = { high: "!!", review: "!", weak: "?", low: "✓" };
-const statusTag = (s) => el("span", { class: `st ${s}` }, el("i", { text: STATUS[s][0], "aria-hidden": "true" }), STATUS[s][1]);
-
 function profileCard(r) {
   const p = r.profile;
   const avatarUrl = safeUrl(p.avatar_url);
@@ -192,70 +186,20 @@ function profileCard(r) {
     el("div", { class: "stats" },
       stat("Follower", fmtC(p.followers)), stat("Following", fmtC(p.following)),
       stat("Posting dianalisis", fmt(h.n_posts || 0)),
-      stat("Akun dibuat", p.created_at ? fmtDate(p.created_at, false) : "–")));
-}
-const stat = (k, v) => el("div", { class: "stat" }, el("div", { class: "k", text: k }), el("div", { class: "v", text: v, title: v }));
-
-// Model probabilistik tidak pernah 100% yakin: tampilkan 1–99.
-const scoreText = (p) => String(Math.min(99, Math.max(1, Math.round(p * 100))));
-
-function scoreCard(r) {
-  const s = r.score, prob = s.probability;
-  const lvl = s.level;
-  return el("section", { class: "card score-card" },
-    el("h2", { text: "Skor buzzer" }),
-    el("div", { class: "score-top" },
-      el("div", { class: "score-num" }, scoreText(prob), el("small", { text: "%" })),
-      el("div", { class: "score-cap", text: "kemiripan pola dengan akun buzzer" })),
-    el("div", { class: `verdict lvl-${lvl}` }, el("span", { class: "vicon", "aria-hidden": "true", text: VERDICT_ICON[lvl] }), s.label),
-    el("div", { class: "meter", role: "meter", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.round(prob * 100), "aria-label": "Skor buzzer" },
-      el("span", { class: "needle", style: `left:${prob * 100}%` }),
-      el("span", { class: "thr", style: `left:${s.threshold * 100}%`, text: `▲ ambang ${Math.round(s.threshold * 100)}%` })),
-    el("div", { class: "meter-labels" }, el("span", { text: "pengguna biasa" }), el("span", { text: "buzzer" })),
-    el("div", { class: "confidence" }, "Keyakinan hasil: ", el("span", { class: "pill", text: r.confidence.level }),
-      el("ul", {}, r.confidence.reasons.map((x) => el("li", { text: x })))),
+      stat("Akun dibuat", p.created_at ? fmtDate(p.created_at, false) : "–")),
     el("div", { class: "actions" },
       el("button", { class: "btn small", type: "button", onclick: () => copyLink(r) }, "Salin tautan"),
       el("button", { class: "btn small", type: "button", onclick: () => downloadJson(r) }, "Unduh JSON"),
       el("button", { class: "btn small", type: "button", onclick: () => window.print() }, "Cetak")));
 }
-
-function reasonsCard(r) {
-  const flagged = r.indicators.filter((i) => i.status === "mencurigakan" || i.status === "waspada")
-    .sort((a, b) => (a.status === b.status ? (b.z || 0) - (a.z || 0) : a.status === "mencurigakan" ? -1 : 1));
-  return el("section", { class: "card" },
-    el("h2", { text: "Sinyal yang paling menonjol" }),
-    el("p", { class: "sub", text: "Dibandingkan dengan sebaran nilai pada akun pengguna biasa." }),
-    flagged.length
-      ? el("ul", { class: "reasons" }, flagged.slice(0, 6).map((i) => el("li", {}, el("span", { class: "ri" }, statusTag(i.status)),
-        el("span", {}, el("b", { text: `${i.label}: ${i.value}. ` }), i.explanation))))
-      : el("p", { class: "muted", text: "Tidak ada sinyal yang menonjol: semua indikator berada dalam rentang pengguna biasa." }));
-}
+const stat = (k, v) => el("div", { class: "stat" }, el("div", { class: "k", text: k }), el("div", { class: "v", text: v, title: v }));
 
 function indicatorsCard(r) {
-  const grid = el("div", { class: "ind-grid" });
-  let mode = "all";
-  const draw = () => {
-    const order = { mencurigakan: 0, waspada: 1, normal: 2, na: 3 };
-    const items = [...r.indicators].sort((a, b) => order[a.status] - order[b.status])
-      .filter((i) => mode === "all" || i.status === "mencurigakan" || i.status === "waspada");
-    grid.replaceChildren(...(items.length ? items.map((i) => el("div", { class: `ind ${i.status}` },
-      el("div", { class: "ind-top" }, el("span", { class: "ind-label", text: i.label }), el("span", { class: "ind-val", text: i.value })),
-      statusTag(i.status), el("div", { class: "ind-exp", text: i.explanation })))
-      : [el("p", { class: "empty", text: "Tidak ada indikator yang menonjol." })]));
-  };
-  const seg = el("div", { class: "seg", role: "group", "aria-label": "Filter indikator" });
-  [["all", "Semua"], ["flag", "Menonjol saja"]].forEach(([k, label]) => {
-    const b = el("button", { type: "button", class: k === mode ? "on" : "", "aria-pressed": String(k === mode), text: label, onclick: () => {
-      mode = k; seg.querySelectorAll("button").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", String(x === b)); }); draw();
-    } });
-    seg.append(b);
-  });
-  draw();
   return el("section", { class: "card" },
-    el("div", { class: "ind-head" }, el("div", {}, el("h2", { text: "Indikator profil & kebiasaan" }),
-      el("p", { class: "sub", text: "Waspada = lebih ekstrem dari 90% pengguna biasa; Mencurigakan = lebih ekstrem dari 97%." })), seg),
-    grid);
+    el("h2", { text: "Ringkasan profil & kebiasaan" }),
+    el("div", { class: "ind-grid" }, r.indicators.map((i) => el("div", { class: "ind" },
+      el("div", { class: "ind-top" }, el("span", { class: "ind-label", text: i.label }),
+        el("span", { class: "ind-val", text: i.value ?? "tidak tersedia" }))))));
 }
 
 function habitsCard(r) {
@@ -286,7 +230,6 @@ function habitsCard(r) {
         el("p", { class: "chart-note", text: `Paling aktif sekitar pukul ${busiest}.` }),
         tableView(["Jam", "Posting"], h.hours.map((v, i) => [`${String(i).padStart(2, "0")}.00`, v]))),
       el("div", {}, el("h3", { class: "chart-title", text: "Jeda antar posting" }), intervalChart,
-        el("p", { class: "chart-note", text: "Buzzer cenderung bergerombol (banyak jeda sangat pendek) di jam tayang tertentu." }),
         tableView(["Jeda", "Jumlah"], h.intervals.map((x) => [x.label, x.count]))),
       el("div", { class: "wide" }, el("h3", { class: "chart-title", text: "Peta aktivitas: hari × jam" }), heatmap(h.weekday_hours), seqLegend()),
       el("div", { class: "wide" }, el("h3", { class: "chart-title", text: "Aktivitas harian" }), timelineChart,
@@ -299,7 +242,7 @@ function habitsCard(r) {
 
 function coordinationCard(r) {
   const c = r.coordination;
-  if (!c || !c.available) return null;
+  if (!c?.available) return null;
   return el("section", { class: "card" },
     el("h2", { text: "Teks yang sama di akun lain" }),
     el("p", { class: "sub", text: c.note || "" }),
@@ -342,8 +285,7 @@ function sourceCard(r) {
 function renderResult(r) {
   state.lastResult = r;
   const box = $("#result");
-  const parts = [el("div", { class: "top-grid" }, profileCard(r), scoreCard(r)),
-    reasonsCard(r), indicatorsCard(r), habitsCard(r), coordinationCard(r), postsCard(r), sourceCard(r)];
+  const parts = [profileCard(r), indicatorsCard(r), habitsCard(r), coordinationCard(r), postsCard(r), sourceCard(r)];
   box.replaceChildren(...parts.filter(Boolean));
   box.hidden = false;
 }
@@ -384,7 +326,7 @@ function platformHint() {
     hint.textContent = p.id === "demo" ? "Akun contoh buatan untuk mencoba." : `Sumber: ${src.label}${src.official ? " (resmi)" : ""}.`;
   }
   $("#demo-row").hidden = state.selected !== "demo" && state.platforms.some((x) => x.available && x.id !== "demo");
-  $("#q").placeholder = state.selected === "demo" ? "contoh: buzzer_kampanye" : "username atau tempel link profil";
+  $("#q").placeholder = state.selected === "demo" ? "contoh: kampanye_serentak" : "username atau tempel link profil";
 }
 
 function selectPlatform(id) {
@@ -496,8 +438,8 @@ async function runAll(q, refresh) {
     if (ok) {
       state.multi[p.id] = data;
       card.disabled = false;
-      card.querySelector(".mc-val").textContent = `${scoreText(data.score.probability)}%`;
-      card.querySelector(".mc-sub").textContent = data.score.label;
+      card.querySelector(".mc-val").textContent = fmtC(data.profile.followers);
+      card.querySelector(".mc-sub").textContent = `follower · ${fmt(data.habits.n_posts)} posting dibaca`;
       card.onclick = () => { box.querySelectorAll(".multi-card").forEach((c) => c.classList.toggle("active", c === card)); renderResult(data); };
       if (!shown) { shown = true; card.classList.add("active"); setStatus(null); renderResult(data); }
     } else {
@@ -515,7 +457,7 @@ function copyLink(r) {
 }
 function downloadJson(r) {
   const blob = new Blob([JSON.stringify(r, null, 2)], { type: "application/json" });
-  const a = el("a", { href: URL.createObjectURL(blob), download: `cek-buzzer-${r.platform}-${r.profile.username}.json` });
+  const a = el("a", { href: URL.createObjectURL(blob), download: `pola-posting-${r.platform}-${r.profile.username}.json` });
   document.body.append(a); a.click(); a.remove();
 }
 
@@ -565,17 +507,11 @@ async function init() {
   if (!ok) return setStatus("error", "Server belum siap", data.error?.message || "Muat ulang halaman.");
   state.platforms = data.platforms;
   state.demo = data.demo_accounts;
-  state.model = data.model;
   const tzSel = $("#tz");
   if (![...tzSel.options].some((o) => o.value === data.default_timezone)) tzSel.append(el("option", { value: data.default_timezone, text: data.default_timezone }));
   tzSel.value = data.default_timezone;
   renderChips();
   const firstReal = state.platforms.find((p) => p.available && p.id !== "demo");
-  if (data.model.data_kind === "synthetic") {
-    const b = $("#model-banner");
-    b.textContent = "Catatan: model saat ini dilatih dengan data sintetis. Hasil untuk akun sungguhan masih perkiraan kasar sampai model dilatih dengan data berlabel asli.";
-    b.hidden = false;
-  }
 
   const params = new URLSearchParams(location.search);
   const p = params.get("p"), u = params.get("u");

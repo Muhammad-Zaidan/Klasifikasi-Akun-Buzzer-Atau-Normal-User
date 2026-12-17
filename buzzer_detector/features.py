@@ -76,6 +76,22 @@ FEATURE_COLUMNS = [
     "coord_partner_count",
 ]
 
+SOLO_FEATURES = [c for c in FEATURE_COLUMNS if not c.startswith("coord_")]
+
+# Nama kemampuan sumber (sources.base.Capabilities) -> fitur yang jadi tidak diketahui.
+MISSING_GROUPS: dict[str, list[str]] = {
+    "followers": ["log_followers", "follow_ratio", "engagement_per_follower"],
+    "following": ["log_following", "follow_ratio"],
+    "created_at": ["account_age_days"],
+    "likes": ["engagement_per_follower", "reply_received_ratio"],
+    "reposts": ["repost_ratio"],
+    "profile_photo": ["has_profile_photo"],
+    "hashtag_signal": ["hashtags_per_post", "top_hashtag_share"],
+    "precise_time": ["interval_cv", "median_interval_min", "burst_ratio", "hour_entropy", "night_ratio"],
+    # Sumber yang hanya memberi posting terpopuler: frekuensi & jarak antar-posting tidak bermakna.
+    "chronological": ["posts_per_day", "interval_cv", "median_interval_min", "burst_ratio"],
+}
+
 
 def normalize_text(text: str) -> str:
     """Teks dinormalisasi agar variasi kecil (URL, mention, tanda baca,

@@ -107,7 +107,7 @@ class AccountData:
 
 def parse_time(value: Any) -> datetime | None:
     """Terima unix detik/milidetik (angka atau string) atau ISO 8601 dalam
-    berbagai variasi; kembalikan datetime UTC."""
+    berbagai variasi; kembalikan datetime UTC. Epoch 0 (1970) berarti "tidak diketahui" -> None."""
     if value is None or value == "":
         return None
     if isinstance(value, datetime):
@@ -116,6 +116,8 @@ def parse_time(value: Any) -> datetime | None:
         v = float(value)
         if v > 1e12:  # milidetik
             v /= 1000
+        if v <= 0:
+            return None
         try:
             return datetime.fromtimestamp(v, tz=timezone.utc)
         except (OverflowError, OSError, ValueError):
@@ -138,7 +140,8 @@ def parse_time(value: Any) -> datetime | None:
                     continue
             else:
                 return None
-        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+        dt = dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+        return dt if dt.timestamp() > 0 else None
     return None
 
 

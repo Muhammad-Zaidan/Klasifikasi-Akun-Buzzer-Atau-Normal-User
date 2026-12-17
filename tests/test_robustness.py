@@ -108,7 +108,7 @@ def test_analysis_crash_returns_json(client, monkeypatch):
     def crash(*a, **k):
         raise ZeroDivisionError
 
-    monkeypatch.setattr(webapp, "analyze", crash)
+    monkeypatch.setattr(webapp, "describe", crash)
     r = client.get("/api/analyze", params={"platform": "demo", "username": "pengguna_biasa", "refresh": "1"})
     assert r.status_code == 500 and r.json()["error"]["kind"] == "internal"
     assert r.json()["attempts"][0]["status"] == "ok"  # sumber data tetap dilaporkan

@@ -16,8 +16,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import generate_synthetic as gs  # noqa: E402
 
 DEMO_ACCOUNTS = {
-    "buzzer_kampanye": "Buzzer tipikal: akun baru, posting template kampanye serentak",
-    "buzzer_penyamar": "Buzzer yang menyamar: akun lama, banyak posting pengisi",
+    "kampanye_serentak": "Pola kampanye: akun baru, posting template yang sama secara serentak",
+    "kampanye_campuran": "Pola campuran: akun lama, posting kampanye diselingi banyak posting lain",
     "pengguna_biasa": "Pengguna biasa dengan topik beragam",
     "aktivis_vokal": "Pengguna asli yang sangat aktif soal politik",
 }
@@ -27,9 +27,9 @@ TZ = "Asia/Jakarta"
 
 def _make(name: str, seed: int):
     rng, np_rng = random.Random(seed), np.random.default_rng(seed)
-    if name == "buzzer_kampanye":
+    if name == "kampanye_serentak":
         return gs.gen_buzzers(1, rng, np_rng, 0, stealth_team_p=0.0, stealth_p=0.0)
-    if name == "buzzer_penyamar":
+    if name == "kampanye_campuran":
         return gs.gen_buzzers(1, rng, np_rng, 0, stealth_team_p=1.0)
     if name == "pengguna_biasa":
         return gs.gen_real_users(1, rng, np_rng, 0, activist_p=0.0)
@@ -40,9 +40,9 @@ def _representative(name: str, acc: dict, posts: list) -> bool:
     """Pilih contoh yang mewakili tipenya (deterministik)."""
     n = len(posts)
     age = (gs.REF_DATE - acc["created_at"]).days
-    if name == "buzzer_kampanye":
+    if name == "kampanye_serentak":
         return age < 150 and n >= 40 and acc["username"][-1].isdigit()
-    if name == "buzzer_penyamar":
+    if name == "kampanye_campuran":
         return age > 300 and n >= 60 and acc["has_profile_photo"]
     if name == "pengguna_biasa":
         return 30 <= n <= 150

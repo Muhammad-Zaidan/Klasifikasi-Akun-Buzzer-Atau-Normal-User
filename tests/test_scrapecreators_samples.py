@@ -25,7 +25,7 @@ HOST = "api.scrapecreators.com"
 
 
 def sample(name):
-    return json.loads((FIX / name).read_text())["sample"]
+    return json.loads((FIX / name).read_text(encoding="utf-8"))["sample"]
 
 
 def run(coro):
@@ -79,8 +79,8 @@ def test_official_post_samples():
     assert th[0].pinned  # pinned_post_info.is_pinned_to_profile = true
 
     yt, ok = sc.parse_posts(sample(SAMPLES["youtube"][1]))
-    # publishedTime (ISO) harus menang atas publishedTimeText ("9 days ago").
-    assert ok and yt[0].created_at.isoformat().startswith("2025-01-23T22:48") and yt[0].views == 110447
+    # publishedTime (ISO) dipakai, tapi tidak presisi karena dihitung dari publishedTimeText ("9 days ago").
+    assert not ok and yt[0].created_at.isoformat().startswith("2025-01-23T22:48") and yt[0].views == 110447
 
 
 @pytest.mark.parametrize("platform", list(SAMPLES))

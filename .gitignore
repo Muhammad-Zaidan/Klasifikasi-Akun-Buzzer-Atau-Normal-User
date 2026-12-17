@@ -6,3 +6,5 @@ hasil.csv
 __pycache__/
 .pytest_cache/
 .env
+.env.local
+.vercel

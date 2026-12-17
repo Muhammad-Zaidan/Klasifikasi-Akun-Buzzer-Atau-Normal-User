@@ -31,7 +31,7 @@ def test_parse_account_input_invalid(bad):
         parse_account_input(bad)
 
 
-@pytest.mark.parametrize("name,buzzer", [("buzzer_kampanye", True), ("buzzer_penyamar", True),
+@pytest.mark.parametrize("name,buzzer", [("kampanye_serentak", True), ("kampanye_campuran", True),
                                          ("pengguna_biasa", False), ("aktivis_vokal", False)])
 def test_demo_accounts_classified(bundle, name, buzzer):
     r = analyze(asyncio.run(demo.fetch(name)), bundle)
@@ -73,9 +73,14 @@ def test_index_and_platforms(client):
 
 
 def test_analyze_demo_and_cache(client):
-    r = client.get("/api/analyze", params={"platform": "demo", "username": "buzzer_kampanye"})
-    assert r.status_code == 200 and r.json()["score"]["level"] in ("high", "review")
-    r2 = client.get("/api/analyze", params={"platform": "demo", "username": "buzzer_kampanye"})
+    r = client.get("/api/analyze", params={"platform": "demo", "username": "kampanye_serentak"})
+    assert r.status_code == 200
+    # Web tidak boleh memvonis: tidak ada skor, status, atau kata "buzzer" di respons.
+    d = r.json()
+    assert not {"score", "confidence", "reasons", "model"} & set(d)
+    assert all(set(i) == {"key", "label", "value"} for i in d["indicators"])
+    assert "buzzer" not in r.text.lower()
+    r2 = client.get("/api/analyze", params={"platform": "demo", "username": "kampanye_serentak"})
     assert r2.json()["cached"] is True
 
 

@@ -175,9 +175,13 @@ def as_time(v):
 
 
 def post_time(item: dict):
-    """(datetime, presisi) untuk satu posting; waktu tepat diutamakan di atas teks relatif."""
-    return (find_first(item, POST_TIME_EXACT, as_time, max_depth=3)
-            or find_first(item, POST_TIME_RELATIVE, as_time, max_depth=3))
+    """(datetime, presisi) untuk satu posting; waktu ISO diutamakan di atas teks relatif."""
+    exact = find_first(item, POST_TIME_EXACT, as_time, max_depth=3)
+    relative = find_first(item, POST_TIME_RELATIVE, as_time, max_depth=3)
+    if exact and relative:
+        # ScrapeCreators menghitung publishedTime dari teks "3 years ago", jadi ISO-nya pun perkiraan.
+        return exact[0], exact[1] and relative[1]
+    return exact or relative
 
 
 def _truthy_flag(v):

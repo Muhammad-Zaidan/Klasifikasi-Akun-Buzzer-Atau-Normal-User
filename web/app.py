@@ -1,4 +1,4 @@
-"""Web pendeteksi buzzer.
+"""Web pola posting: menampilkan data dan kebiasaan akun, tanpa skor atau vonis buzzer.
 
 Jalankan:  uvicorn web.app:app --reload   (dari folder buzzer-detector)
 """
@@ -24,10 +24,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from buzzer_detector import sources  # noqa: E402
-from buzzer_detector.analyzer import analyze  # noqa: E402
+from buzzer_detector.analyzer import describe  # noqa: E402
 from buzzer_detector.config import Settings  # noqa: E402
 from buzzer_detector.inputs import parse_account_input  # noqa: E402
-from buzzer_detector.modeling import load_bundle  # noqa: E402
 from buzzer_detector.sources import demo, upload  # noqa: E402
 from buzzer_detector.sources.base import SourceError  # noqa: E402
 
@@ -36,7 +35,7 @@ HTTP_STATUS = {"invalid": 400, "not_found": 404, "private": 403, "unsupported": 
                "rate_limited": 429, "auth": 502, "upstream": 502, "internal": 500}
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 CACHE_MAX = 500            # jumlah hasil analisis yang disimpan di memori
-ANALYZE_TIMEOUT = 90.0     # batas total satu analisis (semua sumber + model), detik
+ANALYZE_TIMEOUT = 90.0     # batas total satu analisis (semua sumber), detik
 MAX_OUTBOUND = 8           # analisis ke API luar yang boleh berjalan bersamaan
 MAX_TRACKED_IPS = 10_000
 
@@ -94,7 +93,6 @@ class KeyLocks:
 
 class State:
     settings: Settings
-    bundle: dict
     client: httpx.AsyncClient
     cache: TTLCache
     locks: KeyLocks
@@ -116,16 +114,15 @@ def init_state(settings: Settings) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_state(Settings())
-    state.bundle = await asyncio.to_thread(load_bundle, state.settings.model_path)
     state.client = httpx.AsyncClient(
         timeout=state.settings.http_timeout, follow_redirects=True,
         limits=httpx.Limits(max_connections=50, max_keepalive_connections=10),
-        headers={"User-Agent": "buzzer-detector/1.0"})
+        headers={"User-Agent": "pola-posting/1.0"})
     yield
     await state.client.aclose()
 
 
-app = FastAPI(title="Buzzer Detector", lifespan=lifespan)
+app = FastAPI(title="Pola Posting", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 SECURITY_HEADERS = {
@@ -203,7 +200,7 @@ async def _run_analysis(platform: str, handle: str, tz: str) -> dict:
     async with state.outbound:
         data, attempts = await sources.fetch_account(platform, handle, state.settings, state.client)
     try:
-        result = await asyncio.to_thread(analyze, data, state.bundle, tz)
+        result = await asyncio.to_thread(describe, data, tz)
     except Exception as e:
         log.exception("Analisis gagal untuk %s/%s", platform, handle)
         err = SourceError("Data akun berhasil diambil tetapi gagal dianalisis.", "internal", type(e).__name__)
@@ -226,12 +223,10 @@ async def health():
 
 @app.get("/api/platforms")
 async def platforms():
-    solo = state.bundle["solo"]
     return {
         "platforms": sources.platform_status(state.settings),
         "demo_accounts": [{"username": k, "description": v} for k, v in demo.DEMO_ACCOUNTS.items()],
         "default_timezone": state.settings.default_timezone,
-        "model": {"data_kind": state.bundle.get("data_kind", "labeled"), "metrics": solo.get("metrics", {})},
     }
 
 
@@ -297,7 +292,7 @@ async def analyze_upload(
     except SourceError as e:
         return error_response(e)
     try:
-        result = await asyncio.to_thread(analyze, data, state.bundle, tz)
+        result = await asyncio.to_thread(describe, data, tz)
     except Exception:
         log.exception("Analisis unggahan gagal")
         return error_response(SourceError("File terbaca tetapi gagal dianalisis. Periksa isi kolomnya.", "invalid"))

@@ -50,7 +50,8 @@ async def main_async(args) -> int:
             except ValueError:
                 body = resp.text[:20000]
             (RAW_DIR / name).write_text(json.dumps({"url": _mask(str(resp.request.url)), "status": resp.status_code,
-                                                    "body": body}, ensure_ascii=False, indent=2))
+                                                    "body": body}, ensure_ascii=False, indent=2),
+                                     encoding="utf-8")
         hooks = {"response": [save]}
 
     ok_all = True

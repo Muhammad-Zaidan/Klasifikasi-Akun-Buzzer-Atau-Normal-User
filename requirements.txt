@@ -1,8 +1,6 @@
 # Batas atas mencegah versi mayor baru (yang bisa menghapus API) terpasang diam-diam.
-scikit-learn>=1.4,<2
 pandas>=2.0,<4
 numpy>=1.24,<3
-joblib>=1.3,<2
 fastapi>=0.110,<1
 uvicorn[standard]>=0.29,<1
 httpx>=0.27,<1
